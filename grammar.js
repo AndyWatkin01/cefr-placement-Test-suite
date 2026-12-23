@@ -45,6 +45,10 @@ const SUB_LEVEL_LADDER = [
 
 let grammarSessionLog = [];
 
+// Short easier set at the end, used only to measure effort (never the level)
+let isSpeedCheck = false;
+const SPEED_CHECK_RANGE = 4; // Same range the report uses for its comparison
+
 window.onload = function () {
   const savedData = localStorage.getItem("placement_dossier");
   if (!savedData) {
@@ -54,16 +58,18 @@ window.onload = function () {
   placementDossier = JSON.parse(savedData);
   currentAudience = placementDossier.audience;
 
-  // MAP STARTING POINT: One step lower than Listening
+  // MAP STARTING POINT: One step lower than Listening,
+  // except Below A1 and A1, which both start at the lowest rung
   const listeningResult = placementDossier.listeningLevelReached || "B2";
 
   const startMapping = {
+    "Below A1": "A1-", // Failed all listening: start at the lowest rung
     A1: "A1-",
     A2: "A1.2+", // One step below A2-
     B1: "A2.2+", // One step below B1-
     B2: "B1.2+", // One step below B2-
     C1: "B2.2+", // One step below C1-
-    C2: "C1.2+", // One step below C2-
+    C2: "C1.2+", // One step below C2-, so effort can be measured at every C2 level
   };
 
   currentLevel = startMapping[listeningResult] || "B1.2+";
@@ -148,6 +154,27 @@ function handleAnswer(choice) {
   }
 
   const isCorrect = choice ? choice.trim().startsWith(q.answer) : false;
+
+  // Speed check answers are logged for the report but do not affect the level
+  if (isSpeedCheck) {
+    grammarSessionLog.push({
+      level: currentLevel,
+      subLevel: currentLevel + currentLevelSuffix,
+      isCorrect: isCorrect,
+      llr: null,
+      isSpeedCheck: true,
+      userResponse: choice || "PASSED",
+      timestamp: Date.now(),
+    });
+    currentQuestionIndex++;
+    if (currentQuestionIndex < currentQuestions.length) {
+      showQuestion();
+    } else {
+      finalizeTest();
+    }
+    return;
+  }
+
   logLikelihoodRatio += isCorrect ? LLR_CORRECT : LLR_INCORRECT;
 
   console.log(`--- DEBUG TRACE ---`);
@@ -200,7 +227,8 @@ function handleAnswer(choice) {
         handleLevelUp();
       }
     } else {
-      finalizeTest();
+      // Not passed (e.g. 3 out of 5): treat it as a fail so the soft landing applies
+      handleLevelDown();
     }
   }
 }
@@ -224,7 +252,7 @@ function handleLevelDown() {
   let idx = SUB_LEVEL_LADDER.indexOf(currentFull);
 
   // 1. Identify the "Anchor" levels (the starts of CEFR bands)
-  const anchors = ["C1.1", "B2.1", "B1.1", "A2.1", "A1.1"];
+  const anchors = ["C2.1", "C1.1", "B2.1", "B1.1", "A2.1", "A1.1", "A1-"];
 
   // 2. Find the next logical anchor below the current level
   let nextAnchor = null;
@@ -271,32 +299,62 @@ function transitionToState(stateName) {
   }
 }
 
+/**
+ * Returns the highest sub-level passed, or null. Ignores speed check answers.
+ */
+function getHighestPassed() {
+  let highestPassed = null;
+  SUB_LEVEL_LADDER.forEach((rung) => {
+    const rungLogs = grammarSessionLog.filter(
+      (l) => l.subLevel === rung && !l.isSpeedCheck,
+    );
+    if (rungLogs.length > 0 && rungLogs[rungLogs.length - 1].llr > 0) {
+      highestPassed = rung;
+    }
+  });
+  return highestPassed;
+}
+
+/**
+ * The report measures effort by comparing speed at the final level with speed
+ * at easier levels. If the student has no correct answers at easier levels,
+ * returns the sub-level just below their final one. Otherwise returns null.
+ */
+function getSpeedCheckLevel() {
+  const finalIdx = SUB_LEVEL_LADDER.indexOf(getHighestPassed());
+  if (finalIdx <= 0) return null; // Nothing passed, or no easier level exists
+
+  const hasEasierAnswers = grammarSessionLog.some((l) => {
+    const idx = SUB_LEVEL_LADDER.indexOf(l.subLevel);
+    return (
+      l.isCorrect && idx < finalIdx && idx >= finalIdx - SPEED_CHECK_RANGE
+    );
+  });
+  if (hasEasierAnswers) return null;
+
+  const rung = SUB_LEVEL_LADDER[finalIdx - 1];
+  const questions = allQuestionsData?.[currentAudience]?.[rung];
+  return questions && questions.length > 0 ? rung : null;
+}
+
 function finalizeTest() {
-  
+  if (!isSpeedCheck) {
+    const speedCheckLevel = getSpeedCheckLevel();
+    if (speedCheckLevel) {
+      isSpeedCheck = true;
+      transitionToState(speedCheckLevel);
+      return;
+    }
+  }
+
   const container = document.getElementById("testUI");
   if (container) {
     container.innerHTML =
       "<div style='text-align:center; padding:40px;'><h3>Analysis Complete</h3><p>Generating your pedagogical profile...</p></div>";
   }
 
-   let highestAttempted = "A1-";
-  let highestPassed = "A1-";
-
-  SUB_LEVEL_LADDER.forEach((rung) => {
-    const rungLogs = grammarSessionLog.filter((l) => l.subLevel === rung);
-    if (rungLogs.length > 0) {
-      highestAttempted = rung;
-      const finalLLR = rungLogs[rungLogs.length - 1].llr;
-      if (finalLLR > 0) {
-        highestPassed = rung;
-      }
-    }
-  });
-
-  let finalAward = highestPassed;
-  if (highestPassed === "A1-" && highestAttempted !== "A1-") {
-    finalAward = highestAttempted;
-  }
+  // Award the highest level PASSED. If nothing was passed, the result is "Below A1".
+  const finalAward = getHighestPassed() || "Below A1";
 
   placementDossier.grammarSessionLog = grammarSessionLog;
   placementDossier.finalGrammarLevel = finalAward;

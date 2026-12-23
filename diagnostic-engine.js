@@ -68,6 +68,20 @@ const runDiagnosticAnalysis = (dossier) => {
           "Processing is smooth. The student understands the language at this level without needing to consciously translate in their head.",
       };
 
+    // Speed is only meaningful if the student understood something
+    const listeningHasData =
+      correctListening.length > 0 &&
+      dossier.listeningLevelReached !== "Below A1";
+    if (!listeningHasData) {
+      lEffort = {
+        score: 0,
+        label: "Not enough data",
+        visual: "○ ○ ○ ○ ○",
+        interpretation:
+          "There were too few correct answers to measure listening effort.",
+      };
+    }
+
     listeningScore = lEffort.score;
 
     // --- PROCESSING DELAY LOGIC ---
@@ -89,6 +103,12 @@ const runDiagnosticAnalysis = (dossier) => {
         "There is a slight delay in decoding at this level. In a group setting, they may struggle to respond before the topic changes.";
     }
 
+    if (!listeningHasData) {
+      lRatioLabel = "Not enough data";
+      lRatioDesc =
+        "There were too few correct answers to measure processing speed.";
+    }
+
     // --- AUDIO DEPENDENCY LOGIC ---
     let lPlayLabel = "Single-Pass Mastery";
     let lPlayDesc =
@@ -106,6 +126,12 @@ const runDiagnosticAnalysis = (dossier) => {
       lPlayLabel = "High Reliability";
       lPlayDesc =
         "The student occasionally checks details but generally trusts their first impression of the audio at this level.";
+    }
+
+    if (!listeningHasData) {
+      lPlayLabel = "Not enough data";
+      lPlayDesc =
+        "There were too few correct answers to say how much replaying helped.";
     }
 
     // --- SYNTHESIZED LISTENING OBSERVATION ---
@@ -129,6 +155,12 @@ const runDiagnosticAnalysis = (dossier) => {
       lObsTitle = "Aural Observation";
       lObsDesc =
         "The student understands this level of audio, but it is 'expensive' for their brain. They should stay at this level to build listening stamina before moving up.";
+    }
+
+    if (!listeningHasData) {
+      lObsTitle = "Listening Foundations";
+      lObsDesc =
+        "The student did not reach a measurable listening level. Begin with short, slow, familiar language and plenty of support.";
     }
 
     dossier.listeningDiagnostic = {
@@ -188,6 +220,10 @@ const runDiagnosticAnalysis = (dossier) => {
     return { ...e, rt, zone };
   });
 
+  // The easier speed check at the end only supplies the comparison speed. Leave it
+  // out of style and stability, where it would look like speeding up.
+  const mainItems = processed.filter((e) => !e.isSpeedCheck);
+
   const baseItems = processed.filter(
     (e) => e.zone === "Baseline" && e.isCorrect,
   );
@@ -198,8 +234,8 @@ const runDiagnosticAnalysis = (dossier) => {
   const z0RT = z0Items.reduce((a, b) => a + b.rt, 0) / (z0Items.length || 1);
   const ratio = z0RT / (baseRT || 1);
 
-  const totalWrong = processed.filter((e) => !e.isCorrect).length;
-  const fastWrong = processed.filter(
+  const totalWrong = mainItems.filter((e) => !e.isCorrect).length;
+  const fastWrong = mainItems.filter(
     (e) => !e.isCorrect && e.rt < baseRT * 0.85,
   ).length;
   const impulsivityIndex = totalWrong > 0 ? fastWrong / totalWrong : 0;
@@ -241,6 +277,19 @@ const runDiagnosticAnalysis = (dossier) => {
     };
   }
 
+  // Effort compares speed at the final level with speed at easier levels,
+  // so it needs correct answers at both.
+  const grammarHasData = baseItems.length > 0 && z0Items.length > 0;
+  if (!grammarHasData) {
+    effort = {
+      score: 0,
+      label: "Not enough data",
+      visual: "○ ○ ○ ○ ○",
+      interpretation:
+        "Effort is measured by comparing the final level with easier levels, and there were not enough correct answers at both to do this.",
+    };
+  }
+
   let style = {
     label: "Balanced",
     icon: "⚖️",
@@ -260,11 +309,19 @@ const runDiagnosticAnalysis = (dossier) => {
     };
   }
 
+  if (!grammarHasData) {
+    style = {
+      label: "Not enough data",
+      icon: "➖",
+      desc: "There were not enough correct answers at easier levels to describe the response style.",
+    };
+  }
+
   const earlyRT =
-    processed
-      .slice(0, Math.min(3, processed.length))
+    mainItems
+      .slice(0, Math.min(3, mainItems.length))
       .reduce((a, b) => a + b.rt, 0) / 3;
-  const lateRT = processed.slice(-3).reduce((a, b) => a + b.rt, 0) / 3;
+  const lateRT = mainItems.slice(-3).reduce((a, b) => a + b.rt, 0) / 3;
   let stability = {
     label: "Consistent",
     icon: "🎯",
@@ -319,23 +376,39 @@ const runDiagnosticAnalysis = (dossier) => {
     gObsDesc += ` Their cautious but consistent pace at ${finalLevel} suggests a student who prioritizes accuracy and is carefully 'building' sentences.`;
   }
 
+  if (finalLevel === "Below A1") {
+    gObsTitle = "Grammar Foundations";
+    gObsDesc =
+      "The student did not pass any grammar level. Begin with basic A1 structures.";
+  } else if (!grammarHasData) {
+    gObsTitle = "Grammar Level Reached";
+    gObsDesc = `The student passed ${finalLevel}, but there was not enough data to judge how much effort it took.`;
+  }
+
   // --- Cognitive Load Summary Logic ---
   const lLevel = dossier.listeningLevelReached;
   const gLevel = dossier.finalGrammarLevel;
 
   // Use the variables that exist locally in this function
-  const lEffort = dossier.listeningDiagnostic?.effort?.label || "";
-  const gEffort = effort?.label || "";
+  const lEffortScore = dossier.listeningDiagnostic?.effort?.score || 0;
+  const gEffortScore = effort?.score || 0;
   let summary = "";
 
   // 1. Check for Level Discrepancy
   const levels = ["Below A1", "A1", "A2", "B1", "B2", "C1", "C2"];
   const lIdx = levels.indexOf(lLevel);
-  const gIdx = levels.indexOf(gLevel);
+  // Listening is a band ("B1"); grammar is a sub-level ("B1.2+"). Compare bands.
+  const gBand = gLevel === "Below A1" ? gLevel : gLevel.slice(0, 2);
+  const gIdx = levels.indexOf(gBand);
 
-  if (lLevel === gLevel) {
-    if (lEffort.includes("High") || gEffort.includes("High")) {
+  if (lIdx === gIdx) {
+    if (lLevel === "Below A1") {
+      summary =
+        "The student has not yet reached A1 in listening or grammar. Begin with a beginner course that builds basic vocabulary, structures and listening together.";
+    } else if (lEffortScore >= 4 || gEffortScore >= 4) {
       summary = `The student has reached ${lLevel}, but is doing so at a high 'cognitive cost.' While they understand the material, they may tire quickly in long lessons. Focus on fluency and stamina before pushing higher.`;
+    } else if (lEffortScore === 0 || gEffortScore === 0) {
+      summary = `The student's listening and grammar are both at ${lLevel}. There was not enough data to judge how much effort this takes, so check their fluency in class.`;
     } else {
       summary = `The student demonstrates a highly stable profile at ${lLevel}. Their linguistic 'automaticity' is strong, allowing them to focus on meaning rather than mechanics. They are ready for more challenging integrated tasks.`;
     }
