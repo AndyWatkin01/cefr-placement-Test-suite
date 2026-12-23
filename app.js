@@ -18,7 +18,8 @@ let isBaselineMode = true; // Start in calibration mode
 let hasFailedB2 = false;
 
 // Listening pass mark: 6 correct out of the 8 questions at each level.
-// The level ends early once a pass or a fail is certain.
+// The level ends early once a pass or a fail is certain, or when every
+// question on the first recording is correct.
 const LISTENING_PASS_MARK = 6;
 const LISTENING_QUESTIONS_PER_LEVEL = 8;
 
@@ -257,7 +258,16 @@ function logAndNext(choice) {
     const levelResults = listeningSessionData.filter(
       (d) => d.level === level.level_id,
     );
-    if (levelResults.filter((d) => d.isCorrect).length >= LISTENING_PASS_MARK) {
+    // Everything right on the first recording: pass without playing the second
+    const isPerfectFirstAudio =
+      currentAudioIndex === 0 &&
+      levelResults.length === audio.questions.length &&
+      levelResults.every((d) => d.isCorrect);
+
+    if (
+      isPerfectFirstAudio ||
+      levelResults.filter((d) => d.isCorrect).length >= LISTENING_PASS_MARK
+    ) {
       handleLevelTransition();
       return;
     }
