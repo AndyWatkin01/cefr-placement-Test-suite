@@ -119,6 +119,11 @@ h1 {
     transition: all 0.3s ease;
 }
 
+/* Grammar answers: show capitals and small letters exactly as written */
+.option-btn {
+    text-transform: none;
+}
+
 .btn:hover {
     background-color: #16a085;
     transform: translateY(-2px);
