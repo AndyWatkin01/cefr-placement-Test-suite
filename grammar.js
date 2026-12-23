@@ -90,6 +90,9 @@ async function startGrammarTest() {
   try {
     const response = await fetch("data/questions_uoe.json");
     allQuestionsData = await response.json();
+    Object.values(allQuestionsData[currentAudience] || {}).forEach(
+      shuffleOptions,
+    );
 
     document
       .getElementById("welcomeScreen")
@@ -237,6 +240,14 @@ function handleLevelUp() {
   let currentFull = currentLevel + currentLevelSuffix;
   let idx = SUB_LEVEL_LADDER.indexOf(currentFull);
 
+  // If the next rung was already failed on the way down, stop here. Asking the
+  // same questions again could place the student too high.
+  if (hasFailedLevel(SUB_LEVEL_LADDER[idx + 1])) {
+    console.log("Next level already failed. Finalizing.");
+    finalizeTest();
+    return;
+  }
+
   // CLIMB LOGIC: If there is a next rung, take it.
   if (idx >= 0 && idx < SUB_LEVEL_LADDER.length - 1) {
     console.log(`Advancing: ${currentFull} -> ${SUB_LEVEL_LADDER[idx + 1]}`);
@@ -245,6 +256,14 @@ function handleLevelUp() {
     // Reached C2.2+
     finalizeTest();
   }
+}
+
+/**
+ * True if the student has already taken this sub-level and not passed it.
+ */
+function hasFailedLevel(subLevel) {
+  const rungLogs = grammarSessionLog.filter((l) => l.subLevel === subLevel);
+  return rungLogs.length > 0 && rungLogs[rungLogs.length - 1].llr <= 0;
 }
 
 function handleLevelDown() {
@@ -372,6 +391,43 @@ function finalizeTest() {
   if (resultsScreen) {
     resultsScreen.style.setProperty("display", "flex", "important");
     resultsScreen.classList.remove("hidden");
+  }
+}
+
+/**
+ * Shuffles the answer options of a set of questions and re-letters them.
+ * The correct letters are dealt evenly across the set, so always clicking the
+ * same letter can never pass it.
+ */
+function shuffleOptions(questions) {
+  const letters = ["A", "B", "C", "D"];
+  const deck = [];
+  while (deck.length < questions.length) {
+    const round = [...letters];
+    shuffleArray(round);
+    deck.push(...round);
+  }
+  deck.length = questions.length;
+  shuffleArray(deck);
+
+  questions.forEach((q, i) => {
+    const correct = q.options.find((opt) => opt.startsWith(q.answer));
+    if (!correct || q.options.length !== letters.length) return;
+    const separator = correct.charAt(1); // "." or ")"
+    const others = q.options.filter((opt) => opt !== correct);
+    shuffleArray(others);
+    others.splice(letters.indexOf(deck[i]), 0, correct);
+    q.options = others.map(
+      (opt, n) => `${letters[n]}${separator} ${opt.slice(2).trim()}`,
+    );
+    q.answer = deck[i];
+  });
+}
+
+function shuffleArray(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
   }
 }
 

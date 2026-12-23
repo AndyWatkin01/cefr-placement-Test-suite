@@ -17,6 +17,11 @@ let isAudioUnlocked = false;
 let isBaselineMode = true; // Start in calibration mode
 let hasFailedB2 = false;
 
+// Listening pass mark: 6 correct out of the 8 questions at each level.
+// The level ends early once a pass or a fail is certain.
+const LISTENING_PASS_MARK = 6;
+const LISTENING_QUESTIONS_PER_LEVEL = 8;
+
 // ==================== INITIALIZATION ====================
 async function initTest() {
   try {
@@ -33,6 +38,7 @@ async function initTest() {
     // Shuffle main questions
     fullTestData.versions.forEach((v) => {
       v.levels.forEach((l) => {
+        shuffleOptions(l.audios.flatMap((a) => a.questions));
         l.audios.forEach((a) => shuffleArray(a.questions));
       });
     });
@@ -251,11 +257,14 @@ function logAndNext(choice) {
     const levelResults = listeningSessionData.filter(
       (d) => d.level === level.level_id,
     );
-    if (levelResults.filter((d) => d.isCorrect).length >= 6) {
+    if (levelResults.filter((d) => d.isCorrect).length >= LISTENING_PASS_MARK) {
       handleLevelTransition();
       return;
     }
-    if (levelResults.filter((d) => !d.isCorrect).length >= 5) {
+    if (
+      levelResults.filter((d) => !d.isCorrect).length >
+      LISTENING_QUESTIONS_PER_LEVEL - LISTENING_PASS_MARK
+    ) {
       handleLevelDrop();
       return;
     }
@@ -374,6 +383,36 @@ function processHandover(finalLevel) {
   };
   localStorage.setItem("placement_dossier", JSON.stringify(dossier));
   window.location.href = "grammar.html";
+}
+
+/**
+ * Shuffles the answer options of a set of questions and re-letters them.
+ * The correct letters are dealt evenly across the set, so always clicking the
+ * same letter can never pass it.
+ */
+function shuffleOptions(questions) {
+  const letters = ["A", "B", "C", "D"];
+  const deck = [];
+  while (deck.length < questions.length) {
+    const round = [...letters];
+    shuffleArray(round);
+    deck.push(...round);
+  }
+  deck.length = questions.length;
+  shuffleArray(deck);
+
+  questions.forEach((q, i) => {
+    const correct = q.options.find((opt) => opt.startsWith(q.answer));
+    if (!correct || q.options.length !== letters.length) return;
+    const separator = correct.charAt(1); // "." or ")"
+    const others = q.options.filter((opt) => opt !== correct);
+    shuffleArray(others);
+    others.splice(letters.indexOf(deck[i]), 0, correct);
+    q.options = others.map(
+      (opt, n) => `${letters[n]}${separator} ${opt.slice(2).trim()}`,
+    );
+    q.answer = deck[i];
+  });
 }
 
 function shuffleArray(array) {
