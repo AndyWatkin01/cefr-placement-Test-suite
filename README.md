@@ -16,7 +16,7 @@
 **The benefit:**
 
 * **For students:** You answer questions close to your own level, not a long list that is far too easy or far too difficult.
-* **For teachers:** You get a report that gives a listening level and a grammar level, and explains *how* the student processes English. It helps you see whether a student is ready to move up or whether their knowledge is still a bit "shaky".
+* **For teachers:** You get a two-page report with a suggested class, the grammar to review and how much effort the student needed. It helps you see whether a student is ready to move up or whether their knowledge is still a bit "shaky".
 
 There are two versions: **Adult / Professional** and **Young Learners**.
 
@@ -46,11 +46,18 @@ The grammar questions follow the order in which English is usually taught. Each 
 
 The report compares each student with themselves, not with other students:
 
-* **Mental Effort (1 to 5 dots):** Compares the student's speed at their final level with their speed on easier tasks. It shows who is accurate but not yet **automatic**.
-* **Audio Dependency:** Shows how often recordings were replayed.
-* **Stability vs. Fragility:** Separates a "Stable" level (quick, accurate answers) from a "Fragile" one (accurate but slow).
+* **Effort (1 to 5 dots):** Compares the student's speed at their final level with their speed on easier tasks. It shows who is accurate but not yet **automatic**.
+* **Replays:** Shows how often the student listened again.
+* **Answering style:** Shows whether the student was quick, careful or balanced, and whether they slowed down towards the end.
 
 Speed never changes the level a student is given.
+
+### The Report
+
+One report serves both the student and the teacher, and prints on two A4 pages:
+
+* **Page 1:** Both levels in plain language, then a suggested class (the lower of the two levels), how clear the result is, the next step, what went well and grammar to review.
+* **Page 2:** How the student worked, what to check in class and technical details.
 
 ---
 
@@ -65,7 +72,7 @@ Speed never changes the level a student is given.
 | `report.html`, `diagnostic-engine.js` | Report and cognitive load analysis |
 | `styles.css` | Layout, colors and buttons |
 | `data/questions.json` | Listening questions |
-| `data/questions_uoe.json` | Grammar questions (240: 24 sub-levels × 5 questions × 2 versions) |
+| `data/questions_uoe.json` | Grammar questions (240: 24 sub-levels × 5 questions × 2 versions). Each has a `point`, the grammar label shown in the report |
 | `data/baseline.json` | Sound check questions |
 
 `data/scoring_rules.json` records the listening pass mark for reference. The app does not read it: the pass mark is set by `LISTENING_PASS_MARK` in `app.js`.
@@ -85,7 +92,8 @@ The test ends at the first fail after a pass, when a student climbs back to a su
 ### Layout & PDF Generation
 
 * **On screen:** The report uses a fixed-sidebar `100vh` flexbox layout.
-* **In print (`@media print`):** The layout switches to `display: block` with automatic height, so `page-break-before` and `break-inside` rules produce clean A4 pages.
+* **In print (`@media print`):** The layout switches to `display: block`, and `.rp-page-2` always starts a new A4 page.
+* **Wording:** All the text the report chooses from is in `REPORT_TEXT` in `diagnostic-engine.js`.
 
 ### Data Persistence
 
