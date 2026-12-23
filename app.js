@@ -8,6 +8,7 @@ let currentAudioIndex = 0;
 let currentQuestionIndex = 0;
 
 let studentName = "Guest";
+let testStartedAt = null; // For the total time in the report
 let listeningSessionData = [];
 let baselineSessionData = [];
 let audioPlayCount = 0;
@@ -104,6 +105,7 @@ function selectAudience(audienceKey) {
 function startAssessment() {
   const nameInput = document.getElementById("studentName");
   studentName = nameInput ? nameInput.value.trim() || "Guest" : "Guest";
+  testStartedAt = Date.now();
   showScreen("test-screen");
   loadAudio();
 }
@@ -389,6 +391,7 @@ function processHandover(finalLevel) {
     listeningLevelReached: finalLevel,
     listeningBaseRT: window.calculatedBaseRT || 0,
     rawScores: listeningSessionData,
+    testStartedAt: testStartedAt,
     timestamp: new Date().toISOString(),
   };
   localStorage.setItem("placement_dossier", JSON.stringify(dossier));

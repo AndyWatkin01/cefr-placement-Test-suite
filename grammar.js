@@ -44,6 +44,7 @@ const SUB_LEVEL_LADDER = [
 ];
 
 let grammarSessionLog = [];
+let questionShownAt = 0; // Used to time each answer
 
 // Short easier set at the end, used only to measure effort (never the level)
 let isSpeedCheck = false;
@@ -126,6 +127,7 @@ function showQuestion() {
     return;
   }
 
+  questionShownAt = Date.now();
   const container = document.getElementById("testUI");
   const optionsHTML = q.options
     .map(
@@ -166,6 +168,8 @@ function handleAnswer(choice) {
       isCorrect: isCorrect,
       llr: null,
       isSpeedCheck: true,
+      point: q.point,
+      responseTime: Date.now() - questionShownAt,
       userResponse: choice || "PASSED",
       timestamp: Date.now(),
     });
@@ -191,6 +195,8 @@ function handleAnswer(choice) {
     subLevel: currentLevel + currentLevelSuffix,
     isCorrect: isCorrect,
     llr: logLikelihoodRatio,
+    point: q.point,
+    responseTime: Date.now() - questionShownAt,
     userResponse: choice || "PASSED",
     timestamp: Date.now(),
   });
